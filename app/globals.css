@@ -1,0 +1,194 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+::selection {
+  background: #bfdbfe;
+}
+
+/* ─── Textarea ─────────────────────────── */
+.prompt-textarea {
+  font-family: var(--font-body), sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1e293b;
+  background: #fff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  resize: vertical;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.prompt-textarea::placeholder {
+  color: #94a3b8;
+}
+.prompt-textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+/* ─── Primary button ───────────────────── */
+.btn-primary {
+  font-family: var(--font-body), sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: #128c7e;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #0f7a6f;
+}
+.btn-primary:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.btn-primary:disabled {
+  background: #cbd5e1;
+  cursor: default;
+}
+
+/* ─── Spinner ──────────────────────────── */
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  display: inline-block;
+  animation: spin 700ms linear infinite;
+}
+.spinner-dark {
+  border: 2px solid rgba(30, 41, 59, 0.15);
+  border-top-color: #475569;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 1400ms;
+  }
+}
+
+/* ─── Terminal panel ───────────────────── */
+.term-shell {
+  font-family: var(--font-mono), Menlo, Consolas, monospace;
+}
+
+.term-box {
+  position: relative;
+  border: 1px solid #d97757;
+  border-radius: 4px;
+  padding: 18px 16px 14px;
+}
+
+.term-box-title {
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  background: #0a0a0a;
+  padding: 0 8px;
+  color: #d97757;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.term-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+.term-scrollbar::-webkit-scrollbar-thumb {
+  background: #262626;
+  border-radius: 4px;
+}
+.term-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.term-input {
+  font-family: var(--font-mono), Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  color: #e5e5e5;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  caret-color: #d97757;
+}
+.term-input::placeholder {
+  color: #6b6b6b;
+}
+
+.term-input-row {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 8px 10px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.term-input-row:focus-within {
+  border-color: #d97757;
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.18);
+}
+
+.term-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  background: #d97757;
+  margin-left: 2px;
+  animation: term-blink 1s step-start infinite;
+  vertical-align: text-bottom;
+}
+@keyframes term-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.term-btn {
+  font-family: var(--font-mono), Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0a0a0a;
+  background: #d97757;
+  border: none;
+  border-radius: 4px;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 100ms ease;
+}
+.term-btn:hover:not(:disabled) {
+  background: #e08a6d;
+}
+.term-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.term-btn:focus-visible {
+  outline: 2px solid #d97757;
+  outline-offset: 2px;
+}
+.term-btn:disabled {
+  background: #3a3a3a;
+  color: #8a8a8a;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-cursor {
+    animation: none;
+  }
+}
