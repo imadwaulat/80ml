@@ -2,7 +2,7 @@
 
 **Status:** Draft v0.2 — Scope MVP terkonfirmasi
 **Owner:** Imad Waulat
-**Terakhir diupdate:** 2026-07-01
+**Terakhir diupdate:** 2026-07-08
 
 ---
 
@@ -150,6 +150,11 @@ Cross-functional — satu tool, beberapa mode pemakaian:
 - **Background phone mockup**: diubah dari gradient biru-hijau jadi putih polos, biar konsisten sama background app di sekitarnya.
 - Endpoint `/api/generate` sudah tervalidasi end-to-end: in-scope prompt → render HTML benar, out-of-scope prompt → ditolak tanpa render (F7), 3x out-of-scope berturut-turut → rate limited 10 menit (F8).
 - **Belum dikerjakan**: fitur download HTML (Fase 1), kategori template selain Chat App (Fase 2), estimasi biaya presisi per-generate (section 12).
+
+### 2026-07-08 — Push ke GitHub & deploy ke Vercel
+- Repo lokal di-`git init`, commit awal, push ke `https://github.com/imadwaulat/80ml` (branch `main`). `.env` tetap ke-ignore, credential tidak ikut ke-commit.
+- Deploy production ke Vercel: **https://80ml.vercel.app/**. Env var (`SUMOPOD_API_KEY`, `SUMOPOD_BASE_URL`, `SUMOPOD_MODEL`) di-set manual lewat dashboard Vercel karena `.env` tidak ikut repo.
+- Guard rate limit (F8) pakai cookie sisi client, jadi kompatibel dengan environment serverless Vercel tanpa perlu ubah arsitektur.
 
 ---
 
