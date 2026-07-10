@@ -74,6 +74,17 @@ export default function HomePage() {
     }
   }
 
+  function handleDownload() {
+    if (!html) return;
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "wireframe.html";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -223,9 +234,15 @@ export default function HomePage() {
             fontSize: 12,
             letterSpacing: 0.3,
             flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
           }}
         >
-          PREVIEW
+          <span>PREVIEW</span>
+          <button className="term-btn" onClick={handleDownload} disabled={!html}>
+            Download HTML
+          </button>
         </div>
         <div
           style={{
