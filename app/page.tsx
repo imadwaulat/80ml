@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChatAppFields } from "@/lib/sumopod";
+import { chatAppTemplate } from "@/lib/templateEngine";
+import WireframeEditor from "@/components/WireframeEditor";
 
 const TERM = {
   bg: "#0a0a0a",
@@ -27,7 +30,8 @@ export default function HomePage() {
   const [submittedPrompt, setSubmittedPrompt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [html, setHtml] = useState<string | null>(null);
+  const [fields, setFields] = useState<ChatAppFields | null>(null);
+  const [debouncedFields, setDebouncedFields] = useState<ChatAppFields | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const logEndRef = useRef<HTMLDivElement>(null);
 
@@ -38,6 +42,13 @@ export default function HomePage() {
     const id = setInterval(() => setElapsedSec(Math.round((Date.now() - start) / 1000)), 500);
     return () => clearInterval(id);
   }, [loading]);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedFields(fields), 300);
+    return () => clearTimeout(id);
+  }, [fields]);
+
+  const html = useMemo(() => (debouncedFields ? chatAppTemplate(debouncedFields) : null), [debouncedFields]);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -51,7 +62,8 @@ export default function HomePage() {
     setPrompt("");
     setLoading(true);
     setError(null);
-    setHtml(null);
+    setFields(null);
+    setDebouncedFields(null);
 
     try {
       const res = await fetch("/api/generate", {
@@ -66,7 +78,8 @@ export default function HomePage() {
         return;
       }
 
-      setHtml(data.html);
+      setFields(data.fields);
+      setDebouncedFields(data.fields);
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
@@ -186,6 +199,10 @@ export default function HomePage() {
                     * Rendered in {elapsedSec}s
                   </div>
                 </div>
+              )}
+
+              {!loading && !error && fields && (
+                <WireframeEditor fields={fields} onChange={setFields} />
               )}
             </>
           )}

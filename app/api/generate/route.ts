@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { classifyAndExtract, SumopodError } from "@/lib/sumopod";
-import { chatAppTemplate } from "@/lib/templateEngine";
 import {
   checkGuard,
   recordOutOfScope,
@@ -58,8 +57,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  const html = chatAppTemplate(fields);
-  const res = NextResponse.json({ html });
+  const res = NextResponse.json({ fields });
   res.cookies.set(COOKIE_NAME, serializeState(recordSuccess()), { httpOnly: true, path: "/", maxAge: 60 * 60 });
   return res;
 }
