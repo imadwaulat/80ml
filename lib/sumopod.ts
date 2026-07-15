@@ -111,7 +111,7 @@ function normalizeMenuItems(raw: unknown): MenuItem[] {
       // Fallback ke "button" kalau sub-field yang dibutuhkan type tsb tidak lengkap,
       // supaya template engine tidak pernah render overlay/list kosong.
       if (type === "list" && listOptions.length < 2) type = "button";
-      if (type === "flow" && flowFields.length < 1) type = "button";
+      if (type === "flow" && flowFields.length < 2) type = "button";
       if (type === "carousel" && carouselItems.length < 2) type = "button";
 
       const item: MenuItem = { label, type };
@@ -121,7 +121,7 @@ function normalizeMenuItems(raw: unknown): MenuItem[] {
       return item;
     })
     .filter((item): item is MenuItem => item !== null)
-    .slice(0, 6);
+    .slice(0, 10);
 }
 
 export class SumopodError extends Error {}

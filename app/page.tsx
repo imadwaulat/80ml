@@ -139,7 +139,7 @@ export default function HomePage() {
                 <div style={{ color: TERM.dim, fontSize: 12, lineHeight: 1.7 }}>
                   Sebutkan nama bisnis biar muncul di header chat.
                   <br />
-                  Sebutkan 3-6 menu layanan yang mau ditampilkan.
+                  Sebutkan 3-10 menu layanan yang mau ditampilkan.
                   <br />
                   MVP baru dukung kategori Chat App.
                 </div>

@@ -12,7 +12,6 @@
 
 import type { ChatAppFields, MenuItem } from "./sumopod";
 
-const CHECK_SVG = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#128C7E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 const HAMBURGER_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>`;
 
 const DEFAULT_MENU_ITEMS: MenuItem[] = [
@@ -75,41 +74,45 @@ function renderListSheet(item: MenuItem, idx: number): string {
     </div>`;
 }
 
+// Menu utama maksimal nampilin MAX_DIRECT_BUTTONS tombol langsung. Kalau menu_items lebih
+// banyak dari itu, cuma 2 tombol pertama yang tetap tampil apa adanya (tipe aslinya dipertahankan),
+// sisanya dibungkus jadi satu "See All Options" tambahan -- terpisah dari mekanisme tipe "list"
+// buatan AI (yang sub-opsinya memang konten sendiri, bukan overflow tombol lain).
+const MAX_DIRECT_BUTTONS = 3;
+const OVERFLOW_VISIBLE_COUNT = 2;
+
+function renderOverflowSheet(items: { item: MenuItem; i: number }[]): string {
+  const rows = items
+    .map(({ item, i }) => `<div class="list-row" onclick="selectOverflowItem(${i})">${item.label}</div>`)
+    .join("\n        ");
+
+  return `
+    <div class="list-sheet" id="list-sheet-overflow">
+      <div class="list-sheet-backdrop" onclick="closeList('overflow')"></div>
+      <div class="list-sheet-panel">
+        <div class="list-sheet-header">Menu Lainnya</div>
+        <div class="list-sheet-body">
+        ${rows}
+        </div>
+        <button class="list-sheet-cancel" onclick="closeList('overflow')">Batal</button>
+      </div>
+    </div>`;
+}
+
 function renderFlowOverlay(item: MenuItem, idx: number): string {
   const fields = item.flow_fields || [];
 
-  const fieldSteps = fields
-    .map((f, i) => {
-      const isLast = i === fields.length - 1;
-      const nextStep = i + 1;
-      return `
-      <div class="flow-step${i === 0 ? " active" : ""}" data-step="${i}">
-        <div class="flow-field">
-          <label>${f.label}</label>
-          <input type="text" id="flow-input-${idx}-${i}" placeholder="${f.placeholder}">
-        </div>
-        <button class="flow-next" onclick="flowNext(${idx}, ${nextStep}, ${isLast ? "true" : "false"})">Lanjut</button>
-      </div>`;
-    })
+  // Semua field ditampilkan sekaligus di satu layar (bukan satu field per step)
+  // supaya sesuai pola WA Flow asli: form -> submit -> pesan konfirmasi di chat.
+  const fieldBlocks = fields
+    .map(
+      (f, i) => `
+      <div class="flow-field">
+        <label>${f.label}</label>
+        <input type="text" id="flow-input-${idx}-${i}" placeholder="${f.placeholder}">
+      </div>`
+    )
     .join("\n");
-
-  const summaryStepIndex = fields.length;
-  const successStepIndex = fields.length + 1;
-
-  const summaryStep = `
-      <div class="flow-step" data-step="${summaryStepIndex}">
-        <div class="flow-summary" id="flow-summary-${idx}"></div>
-        <button class="flow-confirm" onclick="flowGoToStep(${idx}, ${successStepIndex})">Konfirmasi</button>
-      </div>`;
-
-  const successStep = `
-      <div class="flow-step" data-step="${successStepIndex}">
-        <div class="flow-success">
-          <div class="flow-success-icon">${CHECK_SVG}</div>
-          <div>${item.label} berhasil diproses!</div>
-        </div>
-        <button class="flow-done-btn" onclick="flowClose(${idx})">Selesai</button>
-      </div>`;
 
   return `
     <div class="flow-overlay" id="flow-${idx}">
@@ -118,9 +121,8 @@ function renderFlowOverlay(item: MenuItem, idx: number): string {
         <span class="flow-title">${item.label}</span>
       </div>
       <div class="flow-body">
-        ${fieldSteps}
-        ${summaryStep}
-        ${successStep}
+        ${fieldBlocks}
+        <button class="flow-submit-btn" onclick="submitFlow(${idx})">Kirim</button>
       </div>
     </div>`;
 }
@@ -131,10 +133,32 @@ export function chatAppTemplate(fields: ChatAppFields): string {
   const menuItems = (fields.menu_items.length > 0 ? fields.menu_items : DEFAULT_MENU_ITEMS).map(escMenuItem);
   const avatarInitials = initials(fields.business_name || "80ml");
 
-  const menuButtons = menuItems
-    .map((item, i) => ({ item, i }))
+  const indexedItems = menuItems.map((item, i) => ({ item, i }));
+
+  let directItems: { item: MenuItem; i: number }[];
+  let overflowItems: { item: MenuItem; i: number }[];
+  if (menuItems.length > MAX_DIRECT_BUTTONS) {
+    // Slot langsung cuma buat item non-"list" -- item tipe "list" (submenu asli bikinan AI)
+    // ikut dilipat ke overflow bareng sisa item, supaya gak pernah ada 2 tombol
+    // "See All Options" yang tumpang tindih (satu dari tipe "list", satu dari overflow count).
+    directItems = [];
+    overflowItems = [];
+    for (const entry of indexedItems) {
+      if (directItems.length < OVERFLOW_VISIBLE_COUNT && entry.item.type !== "list") {
+        directItems.push(entry);
+      } else {
+        overflowItems.push(entry);
+      }
+    }
+  } else {
+    directItems = indexedItems;
+    overflowItems = [];
+  }
+
+  const menuButtons = directItems
     // tombol tipe "list" selalu ditaruh paling akhir dibanding tombol lain,
     // walau posisinya lebih awal di menuItems (permintaan produk, bukan bug data).
+    .slice()
     .sort((a, b) => (a.item.type === "list" ? 1 : 0) - (b.item.type === "list" ? 1 : 0))
     .map(({ item, i }) => {
       const content =
@@ -142,11 +166,20 @@ export function chatAppTemplate(fields: ChatAppFields): string {
       const classes = item.type === "list" ? "qr-btn qr-btn-list" : "qr-btn";
       return `<button class="${classes}" onclick="openMenuItem(${i})">${content}</button>`;
     })
+    .concat(
+      overflowItems.length > 0
+        ? [
+            `<button class="qr-btn qr-btn-list" onclick="openList('overflow')">${HAMBURGER_SVG}<span>See All Options</span></button>`,
+          ]
+        : []
+    )
     .join("\n        ");
 
   const listSheets = menuItems
     .map((item, i) => (item.type === "list" ? renderListSheet(item, i) : ""))
     .join("\n");
+
+  const overflowSheet = overflowItems.length > 0 ? renderOverflowSheet(overflowItems) : "";
 
   const flowOverlays = menuItems
     .map((item, i) => (item.type === "flow" ? renderFlowOverlay(item, i) : ""))
@@ -502,9 +535,7 @@ export function chatAppTemplate(fields: ChatAppFields): string {
   }
   .flow-back { cursor: pointer; font-size: 20px; line-height: 1; }
   .flow-title { font-weight: 600; font-size: 15.5px; }
-  .flow-body { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; }
-  .flow-step { display: none; flex-direction: column; gap: 14px; flex: 1; }
-  .flow-step.active { display: flex; }
+  .flow-body { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; gap: 14px; }
   .flow-field label { font-size: 12.5px; color: #555; margin-bottom: 5px; display: block; font-weight: 600; }
   .flow-field input {
     width: 100%;
@@ -516,7 +547,7 @@ export function chatAppTemplate(fields: ChatAppFields): string {
     background: #fff;
   }
   .flow-field input:focus { outline: none; border-color: #128C7E; }
-  .flow-next, .flow-confirm {
+  .flow-submit-btn {
     margin-top: auto;
     background: #128C7E;
     color: #fff;
@@ -527,8 +558,7 @@ export function chatAppTemplate(fields: ChatAppFields): string {
     font-size: 14px;
     cursor: pointer;
   }
-  .flow-next:hover, .flow-confirm:hover { background: #0f7a6f; }
-  .flow-summary { flex: 1; }
+  .flow-submit-btn:hover { background: #0f7a6f; }
   .flow-summary-row {
     display: flex;
     justify-content: space-between;
@@ -539,35 +569,29 @@ export function chatAppTemplate(fields: ChatAppFields): string {
     color: #333;
   }
   .flow-summary-row b { color: #075e54; text-align: right; }
-  .flow-success {
-    flex: 1;
+  /* ─── Bubble konfirmasi flow (di dalam chat, bukan overlay) ─── */
+  .flow-confirm-bubble .bubble-body { padding: 10px 12px 8px; }
+  .flow-confirm-title { font-weight: 700; margin-bottom: 8px; font-size: 14px; }
+  .flow-confirm-actions {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    text-align: center;
-    color: #128C7E;
-    font-weight: 600;
-    font-size: 15px;
+    margin: 8px -10px -6px;
+    border-top: 1px solid #ececec;
   }
-  .flow-success-icon {
-    width: 56px; height: 56px;
-    border-radius: 50%;
-    background: #e6f7f1;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .flow-done-btn {
-    background: #128C7E;
-    color: #fff;
+  .flow-confirm-btn, .flow-back-btn {
+    background: none;
     border: none;
-    border-radius: 10px;
-    padding: 12px;
+    border-top: 1px solid #ececec;
+    padding: 10px;
+    font-size: 13.5px;
     font-weight: 600;
-    font-size: 14px;
+    color: #128C7E;
     cursor: pointer;
+    width: 100%;
+    font-family: inherit;
   }
-  .flow-done-btn:hover { background: #0f7a6f; }
+  .flow-confirm-actions .flow-confirm-btn { border-top: none; }
+  .flow-confirm-btn:hover, .flow-back-btn:hover { background: #f5f5f5; }
 </style>
 </head>
 <body>
@@ -648,6 +672,7 @@ export function chatAppTemplate(fields: ChatAppFields): string {
   </div>
 
   ${listSheets}
+  ${overflowSheet}
   ${flowOverlays}
 </div>
 
@@ -721,6 +746,10 @@ export function chatAppTemplate(fields: ChatAppFields): string {
     var sheet = document.getElementById('list-sheet-' + idx);
     if (sheet) sheet.classList.remove('open');
   }
+  function selectOverflowItem(idx) {
+    closeList('overflow');
+    openMenuItem(idx);
+  }
   function selectListOption(idx, optIdx) {
     closeList(idx);
     var item = MENU_ITEMS[idx];
@@ -762,50 +791,55 @@ export function chatAppTemplate(fields: ChatAppFields): string {
   }
 
   /* ---- Flow ---- */
+  // Submit langsung nutup overlay & post bubble konfirmasi ke chat (bukan step
+  // "sukses" di dalam overlay) -- meniru pola WA Flow asli: isi form -> submit
+  // -> flow ketutup -> pesan konfirmasi + tombol Konfirmasi/Kembali muncul di chat.
   function openFlow(idx) {
     var overlay = document.getElementById('flow-' + idx);
-    if (overlay) { overlay.classList.add('open'); flowGoToStep(idx, 0); }
+    if (overlay) overlay.classList.add('open');
   }
   function closeFlowOnly(idx) {
     var overlay = document.getElementById('flow-' + idx);
     if (overlay) overlay.classList.remove('open');
   }
-  function flowGoToStep(idx, stepIndex) {
-    var overlay = document.getElementById('flow-' + idx);
-    if (!overlay) return;
-    var steps = overlay.querySelectorAll('.flow-step');
-    steps.forEach(function (s) { s.classList.remove('active'); });
-    var target = overlay.querySelector('.flow-step[data-step="' + stepIndex + '"]');
-    if (target) target.classList.add('active');
-  }
-  function flowNext(idx, nextStep, buildSummary) {
-    if (buildSummary) {
-      var item = MENU_ITEMS[idx];
-      var overlay = document.getElementById('flow-' + idx);
-      var summaryEl = overlay.querySelector('#flow-summary-' + idx);
-      var rows = '';
-      item.flow_fields.forEach(function (f, i) {
-        var input = overlay.querySelector('#flow-input-' + idx + '-' + i);
-        var val = input && input.value.trim() ? escVal(input.value.trim()) : '-';
-        rows += '<div class="flow-summary-row"><span>' + f.label + '</span><b>' + val + '</b></div>';
-      });
-      summaryEl.innerHTML = rows;
-    }
-    flowGoToStep(idx, nextStep);
-  }
-  function flowClose(idx) {
+  function submitFlow(idx) {
     var item = MENU_ITEMS[idx];
-    closeFlowOnly(idx);
-    flowGoToStep(idx, 0);
-
     var overlay = document.getElementById('flow-' + idx);
-    overlay.querySelectorAll('input').forEach(function (inp) { inp.value = ''; });
+    var rows = '';
+    item.flow_fields.forEach(function (f, i) {
+      var input = overlay.querySelector('#flow-input-' + idx + '-' + i);
+      var val = input && input.value.trim() ? escVal(input.value.trim()) : '-';
+      rows += '<div class="flow-summary-row"><span>' + f.label + '</span><b>' + val + '</b></div>';
+    });
 
-    var row = document.createElement('div');
-    row.className = 'row in';
+    closeFlowOnly(idx);
+    appendOutBubble(item.label);
+
+    appendTypingThenReply(
+      '<div class="bubble flow-confirm-bubble">' +
+        '<div class="bubble-body">' +
+          '<div class="flow-confirm-title">&#128276; Konfirmasi ' + item.label + '</div>' +
+          rows +
+          '<div class="ts">09:41</div>' +
+        '</div>' +
+        '<div class="flow-confirm-actions">' +
+          '<button class="flow-confirm-btn" onclick="confirmFlow(' + idx + ', this)">Konfirmasi</button>' +
+          '<button class="flow-back-btn" onclick="reopenFlow(' + idx + ', this)">&#8592; Kembali</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+  function confirmFlow(idx, btn) {
+    var item = MENU_ITEMS[idx];
+    var row = btn.closest('.row');
+    if (!row) return;
     row.innerHTML = '<div class="bubble"><div class="bubble-body"><strong>' + item.label + '</strong> berhasil diproses. &#10003;<div class="ts">09:41</div></div></div>' + backToMenuHtml();
-    chat.appendChild(row);
     scrollToBottom();
+  }
+  function reopenFlow(idx, btn) {
+    var row = btn.closest('.row');
+    if (row) row.remove();
+    openFlow(idx);
   }
 </script>
 </body>

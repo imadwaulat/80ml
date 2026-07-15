@@ -13,16 +13,19 @@ const TERM = {
   inputBg: "#171717",
 } as const;
 
-const MAX_MENU_ITEMS = 6;
+const MAX_MENU_ITEMS = 10;
 const LIST_OPTIONS_RANGE = { min: 2, max: 5 };
-const FLOW_FIELDS_RANGE = { min: 1, max: 4 };
+const FLOW_FIELDS_RANGE = { min: 2, max: 4 };
 const CAROUSEL_ITEMS_RANGE = { min: 2, max: 4 };
 
 function emptyListOptions(): string[] {
   return ["", ""];
 }
 function emptyFlowFields() {
-  return [{ label: "", placeholder: "" }];
+  return [
+    { label: "", placeholder: "" },
+    { label: "", placeholder: "" },
+  ];
 }
 function emptyCarouselItems() {
   return [
