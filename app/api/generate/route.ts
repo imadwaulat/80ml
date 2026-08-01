@@ -24,9 +24,15 @@ export async function POST(req: NextRequest) {
   }
 
   let prompt: string;
+  let menuCountHint: number | undefined;
   try {
     const body = await req.json();
     prompt = body?.prompt;
+    // Hint opsional dari selector "Jumlah menu" di UI — cuma dipakai kalau integer valid 1-10,
+    // diabaikan diam-diam kalau nggak (bukan blocker, cuma dorongan lebih kuat ke LLM).
+    menuCountHint = Number.isInteger(body?.menu_count_hint) && body.menu_count_hint >= 1 && body.menu_count_hint <= 10
+      ? body.menu_count_hint
+      : undefined;
   } catch {
     return NextResponse.json({ error: "bad_request", message: "Body harus JSON valid" }, { status: 400 });
   }
@@ -37,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   let fields, usage;
   try {
-    ({ fields, usage } = await classifyAndExtract(prompt));
+    ({ fields, usage } = await classifyAndExtract(prompt, menuCountHint));
   } catch (err) {
     const message = err instanceof SumopodError ? err.message : "Terjadi kesalahan saat memanggil AI";
     // kegagalan teknis (bukan out-of-scope) tidak dihitung ke rate limit

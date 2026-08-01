@@ -35,6 +35,8 @@ export default function HomePage() {
   const [debouncedFields, setDebouncedFields] = useState<GeneratedFields | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [usage, setUsage] = useState<TokenUsage | null>(null);
+  const [menuCountHint, setMenuCountHint] = useState<number | null>(null);
+  const [showEditor, setShowEditor] = useState(false);
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -72,7 +74,10 @@ export default function HomePage() {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: currentPrompt }),
+        body: JSON.stringify({
+          prompt: currentPrompt,
+          ...(menuCountHint ? { menu_count_hint: menuCountHint } : {}),
+        }),
       });
       const data = await res.json();
 
@@ -84,6 +89,7 @@ export default function HomePage() {
       setFields(data.fields);
       setDebouncedFields(data.fields);
       setUsage(data.usage ?? null);
+      setShowEditor(true);
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
@@ -204,11 +210,10 @@ export default function HomePage() {
                 </div>
               )}
 
-              {!loading && !error && fields && fields.category === "chat_app" && (
-                <WireframeEditor fields={fields} onChange={setFields} />
-              )}
-              {!loading && !error && fields && fields.category === "landing_page" && (
-                <LandingPageEditor fields={fields} onChange={setFields} />
+              {!loading && !error && fields && (
+                <div style={{ fontSize: 11.5, color: TERM.faint, fontStyle: "italic", padding: "2px 10px" }}>
+                  * Edit wireframe di panel sebelah kanan →
+                </div>
               )}
             </>
           )}
@@ -230,7 +235,34 @@ export default function HomePage() {
               style={{ flex: 1, lineHeight: "22px" }}
             />
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 10, gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label htmlFor="menu-count-hint" style={{ fontSize: 11, color: TERM.faint }}>
+                Jumlah menu
+              </label>
+              <select
+                id="menu-count-hint"
+                value={menuCountHint ?? ""}
+                onChange={(e) => setMenuCountHint(e.target.value ? Number(e.target.value) : null)}
+                style={{
+                  background: TERM.inputBg,
+                  border: `1px solid ${TERM.border}`,
+                  borderRadius: 4,
+                  color: TERM.text,
+                  fontSize: 11.5,
+                  padding: "4px 6px",
+                  fontFamily: "inherit",
+                }}
+                title="Berlaku kalau hasil generate Chat App — Landing Page nggak punya konsep 'menu'"
+              >
+                <option value="">Otomatis</option>
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button className="term-btn" onClick={handleGenerate} disabled={loading || prompt.trim().length === 0}>
               {loading ? "Generating…" : "Generate ↵"}
             </button>
@@ -263,69 +295,103 @@ export default function HomePage() {
           }}
         >
           <span>PREVIEW</span>
-          <button className="term-btn" onClick={handleDownload} disabled={!html}>
-            Download HTML
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              className="term-btn"
+              onClick={() => setShowEditor((v) => !v)}
+              disabled={!fields}
+              style={!showEditor ? undefined : { background: TERM.text, color: TERM.bg }}
+            >
+              {showEditor ? "✕ Tutup Editor" : "✎ Edit Wireframe"}
+            </button>
+            <button className="term-btn" onClick={handleDownload} disabled={!html}>
+              Download HTML
+            </button>
+          </div>
         </div>
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "#fff",
-            position: "relative",
-          }}
-        >
-          {html ? (
-            debouncedFields?.category === "landing_page" ? (
-              <iframe
-                title="preview"
-                srcDoc={html}
-                style={{ width: "min(960px, 92%)", height: "min(700px, 88%)", border: "none", background: "transparent" }}
-              />
-            ) : (
-              <iframe title="preview" srcDoc={html} style={{ width: 460, height: 900, border: "none", background: "transparent" }} />
-            )
-          ) : (
+        <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
+          {showEditor && fields && (
             <div
+              className="term-shell term-scrollbar"
               style={{
-                width: 300,
-                height: 560,
-                borderRadius: 40,
-                border: "2px dashed #cbd5e1",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 10,
-                color: "#64748b",
-                background: "#f8fafc",
+                width: 340,
+                flexShrink: 0,
+                overflowY: "auto",
+                background: TERM.bg,
+                borderRight: `1px solid ${TERM.border}`,
+                padding: "12px 16px",
               }}
             >
-              <PhonePlaceholderIcon />
-              <p style={{ fontSize: 13, textAlign: "center", maxWidth: 200, lineHeight: 1.5, fontFamily: "var(--font-body), sans-serif" }}>
-                Preview wireframe (chat app atau landing page) akan muncul di sini setelah generate.
-              </p>
+              {fields.category === "chat_app" && <WireframeEditor fields={fields} onChange={setFields} />}
+              {fields.category === "landing_page" && <LandingPageEditor fields={fields} onChange={setFields} />}
             </div>
           )}
 
-          {loading && (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                background: "rgba(248,250,252,0.6)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 10,
-              }}
-            >
-              <span className="spinner spinner-dark" />
-              <span style={{ fontSize: 13, color: "#475569", fontFamily: "var(--font-body), sans-serif" }}>Generating preview...</span>
-            </div>
-          )}
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "#fff",
+              position: "relative",
+            }}
+          >
+            {html ? (
+              debouncedFields?.category === "landing_page" ? (
+                <iframe
+                  title="preview"
+                  srcDoc={html}
+                  style={{ width: "min(960px, 92%)", height: "min(700px, 88%)", border: "none", background: "transparent" }}
+                />
+              ) : (
+                <iframe
+                  title="preview"
+                  srcDoc={html}
+                  style={{ width: "min(460px, 92%)", height: "min(900px, 88%)", border: "none", background: "transparent" }}
+                />
+              )
+            ) : (
+              <div
+                style={{
+                  width: 300,
+                  height: 560,
+                  borderRadius: 40,
+                  border: "2px dashed #cbd5e1",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 10,
+                  color: "#64748b",
+                  background: "#f8fafc",
+                }}
+              >
+                <PhonePlaceholderIcon />
+                <p style={{ fontSize: 13, textAlign: "center", maxWidth: 200, lineHeight: 1.5, fontFamily: "var(--font-body), sans-serif" }}>
+                  Preview wireframe (chat app atau landing page) akan muncul di sini setelah generate.
+                </p>
+              </div>
+            )}
+
+            {loading && (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  background: "rgba(248,250,252,0.6)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 10,
+                }}
+              >
+                <span className="spinner spinner-dark" />
+                <span style={{ fontSize: 13, color: "#475569", fontFamily: "var(--font-body), sans-serif" }}>Generating preview...</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -86,7 +86,14 @@ describe("chatAppTemplate", () => {
     const menu_items: MenuItem[] = [
       { label: "A", type: "button" },
       { label: "B", type: "button" },
-      { label: "Cek Saldo", type: "list", list_options: ["Tabungan", "Giro"] },
+      {
+        label: "Cek Saldo",
+        type: "list",
+        list_options: [
+          { label: "Tabungan", reply_message: "Saldo Tabungan Rp 1.000.000" },
+          { label: "Giro", reply_message: "Saldo Giro Rp 5.000.000" },
+        ],
+      },
       { label: "D", type: "button" },
     ];
     const html = chatAppTemplate(chatFields({ menu_items }));
@@ -109,6 +116,48 @@ describe("chatAppTemplate", () => {
     expect((html.match(/class="flow-field"/g) || []).length).toBe(2);
     expect(html).toContain("submitFlow(0)");
     expect(html).toContain("Kirim");
+  });
+
+  it("carries the button's custom reply_message into MENU_ITEMS for the click handler to use", () => {
+    const menu_items: MenuItem[] = [
+      { label: "Jam Buka", type: "button", reply_message: "Kami buka Senin-Sabtu, 09.00-17.00 WIB." },
+    ];
+    const html = chatAppTemplate(chatFields({ menu_items }));
+    // reply_message dibawa lewat MENU_ITEMS JSON, dipakai oleh replyBubble() di client JS
+    // (fallback generik di replyBubble tetap ada di kode sebagai jaring pengaman, itu bukan bug).
+    expect(html).toContain('"reply_message":"Kami buka Senin-Sabtu, 09.00-17.00 WIB."');
+  });
+
+  it("carries each list sub-option's own reply_message, not just its label", () => {
+    const menu_items: MenuItem[] = [
+      {
+        label: "Cek Saldo",
+        type: "list",
+        list_options: [
+          { label: "Tabungan", reply_message: "Saldo Tabungan Anda Rp 1.000.000." },
+          { label: "Giro", reply_message: "Saldo Giro Anda Rp 5.000.000." },
+        ],
+      },
+    ];
+    const html = chatAppTemplate(chatFields({ menu_items }));
+    expect(html).toContain("Saldo Tabungan Anda Rp 1.000.000.");
+    expect(html).toContain("Saldo Giro Anda Rp 5.000.000.");
+  });
+
+  it("carries each carousel item's own reply_message", () => {
+    const menu_items: MenuItem[] = [
+      {
+        label: "Lihat Produk",
+        type: "carousel",
+        carousel_items: [
+          { title: "Paket Hemat", subtitle: "5GB", price: "Rp 25.000", reply_message: "Paket Hemat aktif otomatis." },
+          { title: "Paket Premium", subtitle: "20GB", price: "Rp 75.000", reply_message: "Paket Premium aktif otomatis." },
+        ],
+      },
+    ];
+    const html = chatAppTemplate(chatFields({ menu_items }));
+    expect(html).toContain("Paket Hemat aktif otomatis.");
+    expect(html).toContain("Paket Premium aktif otomatis.");
   });
 });
 

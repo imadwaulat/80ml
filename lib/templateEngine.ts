@@ -20,8 +20,8 @@ import type { ChatAppFields, GeneratedFields, LandingPageFields, MenuItem } from
 const HAMBURGER_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>`;
 
 const DEFAULT_MENU_ITEMS: MenuItem[] = [
-  { label: "Info Produk", type: "button" },
-  { label: "Bantuan", type: "button" },
+  { label: "Info Produk", type: "button", reply_message: "Silakan hubungi kami untuk info produk lebih lanjut." },
+  { label: "Bantuan", type: "button", reply_message: "Tim kami siap membantu Anda. Silakan tinggalkan pesan." },
 ];
 
 function escHtml(s: string): string {
@@ -42,8 +42,14 @@ function initials(name: string): string {
 
 function escMenuItem(item: MenuItem): MenuItem {
   const escaped: MenuItem = { label: escHtml(item.label), type: item.type };
+  if (item.type === "button" && item.reply_message) {
+    escaped.reply_message = escHtml(item.reply_message);
+  }
   if (item.type === "list" && item.list_options) {
-    escaped.list_options = item.list_options.map(escHtml);
+    escaped.list_options = item.list_options.map((o) => ({
+      label: escHtml(o.label),
+      reply_message: escHtml(o.reply_message),
+    }));
   }
   if (item.type === "flow" && item.flow_fields) {
     escaped.flow_fields = item.flow_fields.map((f) => ({
@@ -56,6 +62,7 @@ function escMenuItem(item: MenuItem): MenuItem {
       title: escHtml(c.title),
       subtitle: escHtml(c.subtitle),
       price: escHtml(c.price),
+      reply_message: escHtml(c.reply_message),
     }));
   }
   return escaped;
@@ -63,7 +70,7 @@ function escMenuItem(item: MenuItem): MenuItem {
 
 function renderListSheet(item: MenuItem, idx: number): string {
   const rows = (item.list_options || [])
-    .map((opt, i) => `<div class="list-row" onclick="selectListOption(${idx}, ${i})">${opt}</div>`)
+    .map((opt, i) => `<div class="list-row" onclick="selectListOption(${idx}, ${i})">${opt.label}</div>`)
     .join("\n        ");
 
   return `
@@ -703,8 +710,9 @@ export function chatAppTemplate(fields: ChatAppFields): string {
     return '<div class="qr-wrap"><button class="qr-btn" onclick="backToMenu(this)">&#8592; Kembali ke Menu Utama</button></div>';
   }
 
-  function genericReplyBubble(label) {
-    return '<div class="bubble"><div class="bubble-body">Terima kasih! Ini placeholder respons untuk <strong>' + label + '</strong>. (Detail konten menyusul di fase pengembangan template berikutnya.)<div class="ts">09:41</div></div></div>' + backToMenuHtml();
+  function replyBubble(message, fallbackLabel) {
+    var text = message ? message : ('Terima kasih! Ini placeholder respons untuk <strong>' + fallbackLabel + '</strong>. (Detail konten menyusul di fase pengembangan template berikutnya.)');
+    return '<div class="bubble"><div class="bubble-body">' + text + '<div class="ts">09:41</div></div></div>' + backToMenuHtml();
   }
 
   function appendTypingThenReply(replyHtml) {
@@ -739,7 +747,7 @@ export function chatAppTemplate(fields: ChatAppFields): string {
   function selectMenu(idx) {
     var item = MENU_ITEMS[idx];
     appendOutBubble(item.label);
-    appendTypingThenReply(genericReplyBubble(item.label));
+    appendTypingThenReply(replyBubble(item.reply_message, item.label));
   }
 
   /* ---- List Message ---- */
@@ -758,9 +766,9 @@ export function chatAppTemplate(fields: ChatAppFields): string {
   function selectListOption(idx, optIdx) {
     closeList(idx);
     var item = MENU_ITEMS[idx];
-    var label = item.list_options[optIdx];
-    appendOutBubble(label);
-    appendTypingThenReply(genericReplyBubble(label));
+    var option = item.list_options[optIdx];
+    appendOutBubble(option.label);
+    appendTypingThenReply(replyBubble(option.reply_message, option.label));
   }
 
   /* ---- Carousel ---- */
@@ -792,7 +800,7 @@ export function chatAppTemplate(fields: ChatAppFields): string {
     var item = MENU_ITEMS[idx];
     var card = item.carousel_items[cardIdx];
     appendOutBubble(card.title);
-    appendTypingThenReply(genericReplyBubble(card.title + ' (' + card.price + ')'));
+    appendTypingThenReply(replyBubble(card.reply_message, card.title + ' (' + card.price + ')'));
   }
 
   /* ---- Flow ---- */

@@ -196,6 +196,21 @@ Cross-functional — satu tool, beberapa mode pemakaian:
 - Coverage sengaja sempit: `app/page.tsx`, komponen editor, dan `app/api/generate/route.ts` belum ditest (glue code tipis, masih dicek manual).
 - Ketemu 3 kerentanan `high` dari `npm audit` (pre-existing, dari `next`/`postcss`/`sharp` — bukan dari `vitest`) pas install. Belum di-fix, dicatat di sini biar kelacak.
 
+### 2026-08-01 — Balasan kontekstual per menu + kontrol jumlah menu
+- **Masalah yang dibenerin**: klik menu `button` (dan sub-opsi `list`, dan item `carousel`) di chat_app SELALU munculin balasan generik "Terima kasih! Ini placeholder respons... (Detail konten menyusul...)" — nggak ada isi beneran, ngerusak nilai jual wireframe buat presentasi ke klien.
+- **Data model** (`lib/sumopod.ts`): `MenuItem` dapet `reply_message?: string` (buat `button`). `list_options` ganti bentuk total dari `string[]` jadi `ListOption[]` (`{label, reply_message}`) — breaking change yang nyentuh prompt, normalizer, editor, dan template sekaligus. `CarouselItem` dapet `reply_message` juga. `flow` sengaja TIDAK disentuh — udah punya balasan real lewat bubble konfirmasi (echo field yang diisi user).
+- **Prompt LLM**: skema `chat_app` diupdate biar AI wajib nulis `reply_message` kontekstual (bukan template generik) buat tiap button/list-option/carousel-item. Fallback tetap ada di `normalizeMenuItems`/`normalizeListOptions` (`defaultReplyMessage`) kalau AI kebetulan skip field-nya.
+- **Kontrol jumlah menu**: selector baru "Jumlah menu" (1-10, default "Otomatis") di form prompt (`app/page.tsx`) → dikirim sebagai `menu_count_hint` ke `/api/generate` → `classifyAndExtract(prompt, menuCountHint)` nyisipin instruksi "hasilkan PERSIS N item" ke prompt LLM, HANYA berlaku kalau hasil kategorinya `chat_app` (landing_page nggak punya konsep "menu", instruksi diabaikan). Soft constraint via prompt, sama kayak instruksi overflow menu yang udah ada — nggak ada hard validation baru di server.
+- **Editor** (`WireframeEditor.tsx`): tombol `button` sekarang punya textarea "Balasan saat diklik". `ListOptionsEditor` dan `CarouselItemsEditor` masing-masing dapet textarea balasan tambahan per baris.
+- **Test**: 7 test baru (total 24, semua lolos) — normalisasi reply_message + fallback generik, passthrough `menu_count_hint` ke prompt LLM (dan absennya instruksi itu kalau hint nggak dikirim), render reply_message di ketiga jalur klik.
+- Diverifikasi: `npm run build` + `npm test` bersih.
+
+### 2026-08-01 — Editor wireframe dipindah ke panel sendiri
+- **Masalah**: `WireframeEditor`/`LandingPageEditor` sebelumnya nampil nyampur di dalam log chat kiri, gampang ke-scroll ketutup histori percakapan — kurang "menonjol" sebagai fitur.
+- **Fix**: editor dipindah jadi panel tersendiri (340px, dark) di sisi kiri area preview (`app/page.tsx`), dibuka/tutup lewat tombol "Edit Wireframe" di header PREVIEW — otomatis kebuka begitu generate selesai. Log chat kiri sekarang cuma nyisain penunjuk singkat ke panel kanan.
+- **Bug ketemu & dibenerin selama testing**: preview phone-frame (`height: 900` fixed) bisa overflow ke atas nutupin tombol header di viewport pendek (headless test 900px ke-trigger persis). Fix: dibikin responsif pakai pola `min()` yang sama kayak landing page (`width: min(460px, 92%), height: min(900px, 88%)`).
+- **Cara verifikasi**: install Playwright ad-hoc di scratchpad (bukan dependency project) buat drive browser asli — generate → cek editor auto-terbuka → edit label menu → screenshot buktiin preview iframe ikut berubah live → tutup editor → screenshot buktiin panel ilang bersih. Ketemu juga gotcha `next build` nggak boleh dijalanin bareng `next dev` yang lagi aktif (rebutan folder `.next`, bikin dev server 500 "Cannot find module") — perlu restart dev server abis build kalau kejadian.
+
 ---
 
 *Scope MVP sudah dikonfirmasi (2026-07-01) — siap masuk fase eksekusi (skeleton kode). Item yang sengaja ditunda (biaya presisi, kategori tambahan, model bisnis) dicatat di section 12 & 13, bukan blocker.*

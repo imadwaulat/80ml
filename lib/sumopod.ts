@@ -20,12 +20,19 @@ export interface CarouselItem {
   title: string;
   subtitle: string;
   price: string;
+  reply_message: string;
+}
+
+export interface ListOption {
+  label: string;
+  reply_message: string;
 }
 
 export interface MenuItem {
   label: string;
   type: MenuItemType;
-  list_options?: string[];
+  reply_message?: string;
+  list_options?: ListOption[];
   flow_fields?: FlowField[];
   carousel_items?: CarouselItem[];
 }
@@ -71,7 +78,11 @@ export interface TokenUsage {
   total_tokens: number;
 }
 
-function buildUserMessage(prompt: string): string {
+function buildUserMessage(prompt: string, menuCountHint?: number): string {
+  const menuCountInstruction = menuCountHint
+    ? `\n\nPENTING: User menentukan jumlah menu SPESIFIK: tepat ${menuCountHint} item. Instruksi ini WAJIB diikuti persis HANYA kalau category yang kamu pilih "chat_app" -- hasilkan PERSIS ${menuCountHint} item di menu_items, jangan kurang jangan lebih. Kalau category yang kamu pilih "landing_page", ABAIKAN instruksi ini (landing page nggak punya konsep "menu").`
+    : "";
+
   return `PENTING: Kamu TIDAK punya akses bash, file system, atau tool apa pun. JANGAN coba invoke tool atau tulis kode apa pun. Kamu adalah scope classifier + field extractor untuk 80ml, tool yang generate wireframe HTML interaktif dari deskripsi bebas. 80ml mendukung DUA kategori wireframe:
 - "chat_app": simulator chat WhatsApp-style (multi-screen, menu-driven, ada bubble percakapan)
 - "landing_page": halaman website satu layar (hero, section fitur, form kontak/signup) buat pitch produk/jasa/company profile
@@ -87,13 +98,13 @@ Tugas kamu: baca deskripsi user di bawah, lalu tentukan:
    - business_name: nama bisnis/produk (string singkat)
    - welcome_message: pesan sambutan chatbot (1-2 kalimat)
    - menu_items: array objek menu utama. Setiap objek WAJIB punya "label" (string) dan "type" (salah satu: "button", "list", "flow", "carousel"). Pilih type paling sesuai konteks:
-     - "button": menu simpel, cukup dibalas 1 pesan info singkat (default kalau ragu)
-     - "list": menu yang punya beberapa sub-pilihan tersembunyi (mis. "Cek Saldo" -> sub-opsi "Tabungan"/"Giro"/"Deposito") -> WAJIB isi "list_options": array 2-5 string
+     - "button": menu simpel -> WAJIB isi "reply_message": balasan chatbot pas menu ini diklik (1-3 kalimat, KONTEKSTUAL ke label & bisnisnya -- JANGAN teks generik kayak "detail menyusul"). Ini default kalau ragu.
+     - "list": menu yang punya beberapa sub-pilihan tersembunyi (mis. "Cek Saldo" -> sub-opsi "Tabungan"/"Giro"/"Deposito") -> WAJIB isi "list_options": array 2-5 objek {"label": string, "reply_message": string} -- tiap sub-opsi punya balasan kontekstual sendiri pas dipilih
      - "flow": menu yang butuh user isi data bertahap, mis. transfer/order/pendaftaran -> WAJIB isi "flow_fields": array 2-4 objek {"label": string, "placeholder": string}
-     - "carousel": menu yang menampilkan katalog/beberapa produk buat dipilih -> WAJIB isi "carousel_items": array 2-4 objek {"title": string, "subtitle": string, "price": string}
+     - "carousel": menu yang menampilkan katalog/beberapa produk buat dipilih -> WAJIB isi "carousel_items": array 2-4 objek {"title": string, "subtitle": string, "price": string, "reply_message": string} -- reply_message adalah balasan pas produk itu dipilih (detail produk / next step, bukan generik)
    - PENTING - kalau user secara EKSPLISIT minta struktur tertentu, mis. "cuma N menu pertama yang terlihat langsung, sisanya dimasukkan/digabung/disembunyikan ke (dalam) button list/list", WAJIB ikuti struktur itu persis, JANGAN bikin item terpisah untuk tiap menu yang diminta digabung:
      - Menu yang diminta "terlihat langsung" tetap jadi item menu_items terpisah seperti biasa (type sesuai konteks, boleh "button").
-     - SEMUA menu yang diminta "masuk button list" / "digabung" / "disembunyikan" WAJIB dijadikan SATU menu_item tambahan dengan type "list", label-nya nama tombol pembuka yang masuk akal (mis. "Menu Lainnya"), dan "list_options" isinya PERSIS nama-nama menu yang diminta digabung tsb (bukan item terpisah per menu).
+     - SEMUA menu yang diminta "masuk button list" / "digabung" / "disembunyikan" WAJIB dijadikan SATU menu_item tambahan dengan type "list", label-nya nama tombol pembuka yang masuk akal (mis. "Menu Lainnya"), dan "list_options" isinya PERSIS nama-nama menu yang diminta digabung tsb sebagai objek {"label": nama menu, "reply_message": balasan kontekstual} (bukan item terpisah per menu).
      - Total jumlah menu di deskripsi (baik yang terlihat maupun yang digabung ke list) harus tetap sesuai jumlah yang diminta user.
 
 === SKEMA "landing_page" ===
@@ -106,16 +117,16 @@ Tugas kamu: baca deskripsi user di bawah, lalu tentukan:
    - form_fields: array 2-4 objek {"label": string, "placeholder": string} -- field form kontak/signup yang masuk akal buat konteksnya
    - form_submit_label: label tombol submit form (mis. "Kirim", "Daftar")
 
-Deskripsi: "${prompt}"
+Deskripsi: "${prompt}"${menuCountInstruction}
 
 Balas HANYA dengan SATU baris JSON, tanpa teks lain, tanpa markdown, tanpa <function_calls>. Envelope dasar SELALU sama, isi field sesuai category:
 {"in_scope": boolean, "reason": string, "category": "chat_app"|"landing_page", ...field sesuai skema di atas}
 
 Contoh lengkap category "chat_app":
-{"in_scope":true,"reason":"","category":"chat_app","business_name":"Toko Kalyana","welcome_message":"Selamat datang di Toko Kalyana!","menu_items":[{"label":"Cek Saldo","type":"list","list_options":["Tabungan","Giro","Deposito"]},{"label":"Transfer Dana","type":"flow","flow_fields":[{"label":"Nomor Rekening Tujuan","placeholder":"1234567890"},{"label":"Jumlah Transfer","placeholder":"Rp 500.000"}]},{"label":"Lihat Produk","type":"carousel","carousel_items":[{"title":"Paket Hemat","subtitle":"Kuota 5GB","price":"Rp 25.000"},{"title":"Paket Premium","subtitle":"Kuota 20GB","price":"Rp 75.000"}]},{"label":"Hubungi CS","type":"button"}]}
+{"in_scope":true,"reason":"","category":"chat_app","business_name":"Toko Kalyana","welcome_message":"Selamat datang di Toko Kalyana!","menu_items":[{"label":"Cek Saldo","type":"list","list_options":[{"label":"Tabungan","reply_message":"Saldo Tabungan Anda saat ini Rp 2.450.000."},{"label":"Giro","reply_message":"Saldo Giro Anda saat ini Rp 8.900.000."},{"label":"Deposito","reply_message":"Anda punya 1 deposito aktif senilai Rp 15.000.000."}]},{"label":"Transfer Dana","type":"flow","flow_fields":[{"label":"Nomor Rekening Tujuan","placeholder":"1234567890"},{"label":"Jumlah Transfer","placeholder":"Rp 500.000"}]},{"label":"Lihat Produk","type":"carousel","carousel_items":[{"title":"Paket Hemat","subtitle":"Kuota 5GB","price":"Rp 25.000","reply_message":"Paket Hemat aktif otomatis dalam 5 menit setelah pembayaran. Lanjut ke pembayaran?"},{"title":"Paket Premium","subtitle":"Kuota 20GB","price":"Rp 75.000","reply_message":"Paket Premium aktif otomatis dalam 5 menit setelah pembayaran. Lanjut ke pembayaran?"}]},{"label":"Hubungi CS","type":"button","reply_message":"Tim CS kami siap membantu Anda setiap hari jam 08.00-21.00 WIB. Silakan tinggalkan pesan Anda di sini."}]}
 
 Contoh menu_items kalau user eksplisit minta "3 menu pertama terlihat, 2 menu lainnya masuk button list" untuk menu A, B, C, D, E:
-[{"label":"A","type":"button"},{"label":"B","type":"button"},{"label":"C","type":"button"},{"label":"Menu Lainnya","type":"list","list_options":["D","E"]}]
+[{"label":"A","type":"button","reply_message":"Balasan kontekstual buat A"},{"label":"B","type":"button","reply_message":"Balasan kontekstual buat B"},{"label":"C","type":"button","reply_message":"Balasan kontekstual buat C"},{"label":"Menu Lainnya","type":"list","list_options":[{"label":"D","reply_message":"Balasan kontekstual buat D"},{"label":"E","reply_message":"Balasan kontekstual buat E"}]}]
 
 Contoh lengkap category "landing_page":
 {"in_scope":true,"reason":"","category":"landing_page","business_name":"Kalyana Fintech","headline":"Transfer Uang Secepat Kedipan Mata","subheadline":"Kirim dan terima uang tanpa biaya tersembunyi, kapan saja, ke mana saja.","cta_label":"Coba Gratis","features":[{"title":"Transfer Instan","description":"Dana sampai dalam hitungan detik ke bank mana pun."},{"title":"Keamanan Berlapis","description":"Enkripsi tingkat bank melindungi setiap transaksi."},{"title":"Cashback Rutin","description":"Dapatkan cashback di setiap transfer bulanan."}],"form_title":"Daftar Early Access","form_fields":[{"label":"Nama Lengkap","placeholder":"John Doe"},{"label":"Email","placeholder":"you@email.com"}],"form_submit_label":"Daftar Sekarang"}
@@ -124,6 +135,25 @@ Kalau in_scope false, isi "reason" dengan alasan singkat kenapa di luar scope, "
 }
 
 const VALID_MENU_TYPES: MenuItemType[] = ["button", "list", "flow", "carousel"];
+
+function defaultReplyMessage(label: string): string {
+  return `Terima kasih! Ini placeholder respons untuk ${label}. (Detail konten menyusul di fase pengembangan template berikutnya.)`;
+}
+
+function normalizeListOptions(raw: unknown): ListOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((o): o is Record<string, unknown> => !!o && typeof o === "object")
+    .map((o) => {
+      const label = typeof o.label === "string" ? o.label.trim() : "";
+      return {
+        label,
+        reply_message:
+          typeof o.reply_message === "string" && o.reply_message.trim() ? o.reply_message.trim() : defaultReplyMessage(label),
+      };
+    })
+    .filter((o) => o.label.length > 0);
+}
 
 function normalizeMenuItems(raw: unknown): MenuItem[] {
   if (!Array.isArray(raw)) return [];
@@ -140,9 +170,7 @@ function normalizeMenuItems(raw: unknown): MenuItem[] {
         ? (obj.type as MenuItemType)
         : "button";
 
-      const listOptions = Array.isArray(obj.list_options)
-        ? obj.list_options.filter((o): o is string => typeof o === "string" && o.trim().length > 0)
-        : [];
+      const listOptions = normalizeListOptions(obj.list_options);
 
       const flowFields: FlowField[] = Array.isArray(obj.flow_fields)
         ? obj.flow_fields
@@ -156,11 +184,18 @@ function normalizeMenuItems(raw: unknown): MenuItem[] {
       const carouselItems: CarouselItem[] = Array.isArray(obj.carousel_items)
         ? obj.carousel_items
             .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
-            .map((c) => ({
-              title: typeof c.title === "string" && c.title.trim() ? c.title : "Produk",
-              subtitle: typeof c.subtitle === "string" ? c.subtitle : "",
-              price: typeof c.price === "string" ? c.price : "",
-            }))
+            .map((c) => {
+              const title = typeof c.title === "string" && c.title.trim() ? c.title : "Produk";
+              return {
+                title,
+                subtitle: typeof c.subtitle === "string" ? c.subtitle : "",
+                price: typeof c.price === "string" ? c.price : "",
+                reply_message:
+                  typeof c.reply_message === "string" && c.reply_message.trim()
+                    ? c.reply_message.trim()
+                    : defaultReplyMessage(title),
+              };
+            })
         : [];
 
       // Fallback ke "button" kalau sub-field yang dibutuhkan type tsb tidak lengkap,
@@ -170,6 +205,12 @@ function normalizeMenuItems(raw: unknown): MenuItem[] {
       if (type === "carousel" && carouselItems.length < 2) type = "button";
 
       const item: MenuItem = { label, type };
+      if (type === "button") {
+        item.reply_message =
+          typeof obj.reply_message === "string" && obj.reply_message.trim()
+            ? obj.reply_message.trim()
+            : defaultReplyMessage(label);
+      }
       if (type === "list") item.list_options = listOptions;
       if (type === "flow") item.flow_fields = flowFields;
       if (type === "carousel") item.carousel_items = carouselItems;
@@ -239,7 +280,7 @@ export interface CallResult {
   usage: TokenUsage | null;
 }
 
-async function callOnce(prompt: string): Promise<CallResult> {
+async function callOnce(prompt: string, menuCountHint?: number): Promise<CallResult> {
   const apiKey = process.env.SUMOPOD_API_KEY;
   const baseUrl = process.env.SUMOPOD_BASE_URL;
   const model = process.env.SUMOPOD_MODEL || "claude-haiku-4-5";
@@ -256,7 +297,7 @@ async function callOnce(prompt: string): Promise<CallResult> {
     },
     body: JSON.stringify({
       model,
-      messages: [{ role: "user", content: buildUserMessage(prompt) }],
+      messages: [{ role: "user", content: buildUserMessage(prompt, menuCountHint) }],
       max_tokens: 1500,
       tools: [],
       tool_choice: "none",
@@ -320,12 +361,12 @@ async function callOnce(prompt: string): Promise<CallResult> {
   return { fields, usage };
 }
 
-export async function classifyAndExtract(prompt: string): Promise<CallResult> {
+export async function classifyAndExtract(prompt: string, menuCountHint?: number): Promise<CallResult> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      return await callOnce(prompt);
+      return await callOnce(prompt, menuCountHint);
     } catch (err) {
       lastError = err;
       if (!(err instanceof RetryableSumopodError) || attempt === MAX_ATTEMPTS) {

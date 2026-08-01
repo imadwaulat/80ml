@@ -23,9 +23,9 @@ describe("classifyAndExtract", () => {
 
   it("normalizes chat_app menu_items: downgrades incomplete list/flow/carousel to button and caps at 10", async () => {
     const menu_items = [
-      { label: "Cek Saldo", type: "list", list_options: ["Cuma satu"] }, // < 2 -> fallback button
+      { label: "Cek Saldo", type: "list", list_options: [{ label: "Cuma satu", reply_message: "X" }] }, // < 2 -> fallback button
       { label: "Transfer", type: "flow", flow_fields: [{ label: "A", placeholder: "" }] }, // < 2 -> fallback button
-      { label: "Produk", type: "carousel", carousel_items: [{ title: "X", subtitle: "", price: "" }] }, // < 2 -> fallback button
+      { label: "Produk", type: "carousel", carousel_items: [{ title: "X", subtitle: "", price: "", reply_message: "Y" }] }, // < 2 -> fallback button
       ...Array.from({ length: 10 }, (_, i) => ({ label: `Extra ${i}`, type: "button" })),
     ];
     const fetchMock = vi.fn().mockResolvedValue(
@@ -41,6 +41,84 @@ describe("classifyAndExtract", () => {
     expect(fields.menu_items[0].type).toBe("button");
     expect(fields.menu_items[1].type).toBe("button");
     expect(fields.menu_items[2].type).toBe("button");
+  });
+
+  it("keeps AI-authored reply_message for button, list_options, and carousel_items", async () => {
+    const menu_items = [
+      { label: "Jam Buka", type: "button", reply_message: "Kami buka Senin-Sabtu, 09.00-17.00 WIB." },
+      {
+        label: "Cek Saldo",
+        type: "list",
+        list_options: [
+          { label: "Tabungan", reply_message: "Saldo Tabungan Rp 1.000.000." },
+          { label: "Giro", reply_message: "Saldo Giro Rp 5.000.000." },
+        ],
+      },
+      {
+        label: "Lihat Produk",
+        type: "carousel",
+        carousel_items: [
+          { title: "Paket A", subtitle: "5GB", price: "Rp 25.000", reply_message: "Paket A aktif otomatis." },
+          { title: "Paket B", subtitle: "20GB", price: "Rp 75.000", reply_message: "Paket B aktif otomatis." },
+        ],
+      },
+    ];
+    const fetchMock = vi.fn().mockResolvedValue(
+      mockFetchOnce({ in_scope: true, reason: "", category: "chat_app", business_name: "Toko", welcome_message: "Hi", menu_items })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { fields } = await classifyAndExtract("bikin chatbot toko");
+
+    if (fields.category !== "chat_app") throw new Error("unreachable");
+    expect(fields.menu_items[0].reply_message).toBe("Kami buka Senin-Sabtu, 09.00-17.00 WIB.");
+    expect(fields.menu_items[1].list_options?.[0].reply_message).toBe("Saldo Tabungan Rp 1.000.000.");
+    expect(fields.menu_items[1].list_options?.[1].reply_message).toBe("Saldo Giro Rp 5.000.000.");
+    expect(fields.menu_items[2].carousel_items?.[0].reply_message).toBe("Paket A aktif otomatis.");
+  });
+
+  it("falls back to a generic reply_message when the AI omits it for button/list_options/carousel_items", async () => {
+    const menu_items = [
+      { label: "Jam Buka", type: "button" }, // reply_message omitted
+      { label: "Cek Saldo", type: "list", list_options: [{ label: "Tabungan" }, { label: "Giro" }] }, // reply_message omitted per option
+    ];
+    const fetchMock = vi.fn().mockResolvedValue(
+      mockFetchOnce({ in_scope: true, reason: "", category: "chat_app", business_name: "Toko", welcome_message: "Hi", menu_items })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { fields } = await classifyAndExtract("bikin chatbot toko");
+
+    if (fields.category !== "chat_app") throw new Error("unreachable");
+    expect(fields.menu_items[0].reply_message).toBeTruthy();
+    expect(fields.menu_items[1].list_options?.[0].reply_message).toBeTruthy();
+    expect(fields.menu_items[1].list_options?.[1].reply_message).toBeTruthy();
+  });
+
+  it("injects the menu_count_hint instruction into the LLM prompt only when provided", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      mockFetchOnce({ in_scope: true, reason: "", category: "chat_app", business_name: "Toko", welcome_message: "Hi", menu_items: [] })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await classifyAndExtract("bikin chatbot toko", 5);
+
+    const requestBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const promptContent: string = requestBody.messages[0].content;
+    expect(promptContent).toContain("tepat 5 item");
+  });
+
+  it("does not mention a menu count instruction when menuCountHint is not provided", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      mockFetchOnce({ in_scope: true, reason: "", category: "chat_app", business_name: "Toko", welcome_message: "Hi", menu_items: [] })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await classifyAndExtract("bikin chatbot toko");
+
+    const requestBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const promptContent: string = requestBody.messages[0].content;
+    expect(promptContent).not.toContain("menentukan jumlah menu SPESIFIK");
   });
 
   it("normalizes landing_page fields: falls back to defaults when features/form_fields are below minimum", async () => {
