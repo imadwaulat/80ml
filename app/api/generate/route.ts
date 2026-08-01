@@ -35,21 +35,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "bad_request", message: "Prompt tidak boleh kosong" }, { status: 400 });
   }
 
-  let fields;
+  let fields, usage;
   try {
-    fields = await classifyAndExtract(prompt);
+    ({ fields, usage } = await classifyAndExtract(prompt));
   } catch (err) {
     const message = err instanceof SumopodError ? err.message : "Terjadi kesalahan saat memanggil AI";
     // kegagalan teknis (bukan out-of-scope) tidak dihitung ke rate limit
     return NextResponse.json({ error: "generation_failed", message }, { status: 500 });
   }
 
+  // Log token usage per call biar bisa diukur biaya real dari Vercel dashboard > Logs
+  // (lihat prd.md section 12 — item "biaya API per generate" sengaja ditunda sampai ada data ini).
+  console.log("[80ml][usage]", { in_scope: fields.in_scope, ...usage });
+
   if (!fields.in_scope) {
     const nextState = recordOutOfScope(guard.state);
     const res = NextResponse.json(
       {
         error: "out_of_scope",
-        message: fields.reason || "Prompt di luar cakupan kategori Chat App (satu-satunya kategori yang didukung di MVP ini).",
+        message: fields.reason || "Prompt di luar cakupan kategori yang didukung 80ml (Chat App atau Landing Page).",
       },
       { status: 400 }
     );
@@ -57,7 +61,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  const res = NextResponse.json({ fields });
+  const res = NextResponse.json({ fields, usage });
   res.cookies.set(COOKIE_NAME, serializeState(recordSuccess()), { httpOnly: true, path: "/", maxAge: 60 * 60 });
   return res;
 }

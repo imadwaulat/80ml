@@ -1,6 +1,11 @@
 // Template engine deterministik: field terstruktur -> HTML final.
-// AI cuma ngisi ChatAppFields (lihat lib/sumopod.ts), rendering markup selalu lewat fungsi ini
+// AI cuma ngisi GeneratedFields (lihat lib/sumopod.ts), rendering markup selalu lewat fungsi ini
 // supaya hasil konsisten & tidak rawan bug struktural (lihat prinsip desain di prd.md section 5).
+//
+// Dua kategori wireframe didukung, masing-masing fungsi render + CSS terpisah total:
+// - chatAppTemplate: phone-frame simulator chat WhatsApp-style (lihat detail di bawah)
+// - landingPageTemplate: browser-frame landing page (hero, fitur, form)
+// renderWireframeTemplate() adalah dispatcher tunggal yang dipanggil dari client (app/page.tsx).
 //
 // Struktur phone-frame (dynamic island, status bar, app bar, bubble tail, qr-btn, input bar)
 // mengikuti pattern yang sudah teruji di project mockupwhatsapp (Prepaid Aktif.html).
@@ -10,7 +15,7 @@
 // - "flow": tombol yang buka overlay form multi-step (WA Flow)
 // - "carousel": balasan berisi kartu produk yang bisa digeser horizontal
 
-import type { ChatAppFields, MenuItem } from "./sumopod";
+import type { ChatAppFields, GeneratedFields, LandingPageFields, MenuItem } from "./sumopod";
 
 const HAMBURGER_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>`;
 
@@ -844,4 +849,272 @@ export function chatAppTemplate(fields: ChatAppFields): string {
 </script>
 </body>
 </html>`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Landing page: browser-frame wireframe (hero, fitur, form kontak/signup).
+// Layout & interaksi sengaja independen dari chat-app (beda konteks: 1 halaman
+// scroll, bukan multi-screen chat), tapi reuse escHtml yang sama di atas.
+// ─────────────────────────────────────────────────────────────────────────
+
+function escLandingFields(fields: LandingPageFields): LandingPageFields {
+  return {
+    ...fields,
+    business_name: escHtml(fields.business_name),
+    headline: escHtml(fields.headline),
+    subheadline: escHtml(fields.subheadline),
+    cta_label: escHtml(fields.cta_label),
+    features: fields.features.map((f) => ({ title: escHtml(f.title), description: escHtml(f.description) })),
+    form_title: escHtml(fields.form_title),
+    form_fields: fields.form_fields.map((f) => ({ label: escHtml(f.label), placeholder: escHtml(f.placeholder) })),
+    form_submit_label: escHtml(fields.form_submit_label),
+  };
+}
+
+export function landingPageTemplate(rawFields: LandingPageFields): string {
+  const fields = escLandingFields(rawFields);
+  const businessName = fields.business_name || "Bisnis Anda";
+  const urlSlug = (rawFields.business_name || "bisnisanda").toLowerCase().replace(/[^a-z0-9]+/g, "") || "bisnisanda";
+
+  const featureCards = fields.features
+    .map(
+      (f) => `
+        <div class="lp-feature-card">
+          <div class="lp-feature-icon"></div>
+          <div class="lp-feature-title">${f.title}</div>
+          <div class="lp-feature-desc">${f.description}</div>
+        </div>`
+    )
+    .join("\n");
+
+  const formInputs = fields.form_fields
+    .map(
+      (f, i) => `
+        <div class="lp-form-field">
+          <label>${f.label}</label>
+          <input type="text" id="lp-input-${i}" placeholder="${f.placeholder}">
+        </div>`
+    )
+    .join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${businessName} - Landing Page</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    background: #f1f5f9;
+  }
+
+  .browser-frame {
+    width: 100%;
+    max-width: 960px;
+    height: 640px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px #e2e8f0, 0 30px 90px rgba(15,23,42,.18);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .browser-bar {
+    flex-shrink: 0;
+    background: #e5e7eb;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .browser-dots { display: flex; gap: 6px; flex-shrink: 0; }
+  .browser-dots span { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .browser-dots span:nth-child(1) { background: #ff5f57; }
+  .browser-dots span:nth-child(2) { background: #febc2e; }
+  .browser-dots span:nth-child(3) { background: #28c840; }
+  .browser-url {
+    flex: 1;
+    background: #fff;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .browser-url svg { flex-shrink: 0; }
+
+  .lp-body { flex: 1; overflow-y: auto; }
+  .lp-body::-webkit-scrollbar { width: 6px; }
+  .lp-body::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px; }
+
+  .lp-hero {
+    text-align: center;
+    padding: 64px 40px 56px;
+    background: linear-gradient(180deg, #eef2ff, #fff);
+  }
+  .lp-headline { font-size: 32px; font-weight: 800; color: #0f172a; line-height: 1.25; max-width: 620px; margin: 0 auto 14px; }
+  .lp-subheadline { font-size: 15.5px; color: #475569; max-width: 480px; margin: 0 auto 26px; line-height: 1.6; }
+  .lp-cta-btn {
+    background: #4f46e5;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 13px 28px;
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .lp-cta-btn:hover { background: #4338ca; }
+
+  .lp-features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
+    padding: 48px 48px 8px;
+  }
+  .lp-feature-card {
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .lp-feature-icon {
+    width: 34px; height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #6366f1, #a855f7);
+    margin-bottom: 12px;
+  }
+  .lp-feature-title { font-size: 14.5px; font-weight: 700; color: #0f172a; margin-bottom: 6px; }
+  .lp-feature-desc { font-size: 13px; color: #64748b; line-height: 1.55; }
+
+  .lp-form-section { padding: 48px; display: flex; justify-content: center; }
+  .lp-form-card {
+    width: 100%;
+    max-width: 380px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    border-radius: 14px;
+    padding: 26px;
+  }
+  .lp-form-title { font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 18px; text-align: center; }
+  .lp-form-field { margin-bottom: 14px; }
+  .lp-form-field label { font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 5px; display: block; }
+  .lp-form-field input {
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    font-family: inherit;
+    background: #fff;
+  }
+  .lp-form-field input:focus { outline: none; border-color: #4f46e5; }
+  .lp-form-submit-btn {
+    width: 100%;
+    background: #4f46e5;
+    color: #fff;
+    border: none;
+    border-radius: 9px;
+    padding: 12px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .lp-form-submit-btn:hover { background: #4338ca; }
+
+  .lp-success-icon {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: #dcfce7;
+    color: #16a34a;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    margin: 0 auto 12px;
+  }
+  .lp-success-title { font-size: 15.5px; font-weight: 700; color: #0f172a; text-align: center; margin-bottom: 6px; }
+  .lp-success-desc { font-size: 13px; color: #64748b; text-align: center; line-height: 1.6; margin-bottom: 18px; }
+  .lp-reset-btn {
+    width: 100%;
+    background: none;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 10px;
+    font-weight: 600;
+    font-size: 13px;
+    color: #475569;
+    cursor: pointer;
+  }
+  .lp-reset-btn:hover { background: #f1f5f9; }
+</style>
+</head>
+<body>
+
+<div class="browser-frame">
+  <div class="browser-bar">
+    <div class="browser-dots"><span></span><span></span><span></span></div>
+    <div class="browser-url">
+      <svg width="11" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+      ${urlSlug}.com
+    </div>
+  </div>
+
+  <div class="lp-body">
+    <div class="lp-hero">
+      <div class="lp-headline">${fields.headline || businessName}</div>
+      <div class="lp-subheadline">${fields.subheadline}</div>
+      <button class="lp-cta-btn" onclick="document.getElementById('lp-form-section').scrollIntoView({behavior:'smooth'})">${fields.cta_label}</button>
+    </div>
+
+    <div class="lp-features">
+      ${featureCards}
+    </div>
+
+    <div class="lp-form-section" id="lp-form-section">
+      <div class="lp-form-card" id="lp-form-card">
+        <div class="lp-form-title">${fields.form_title}</div>
+        <form onsubmit="return submitLandingForm(event)">
+          ${formInputs}
+          <button type="submit" class="lp-form-submit-btn">${fields.form_submit_label}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var LP_FORM_CARD_HTML = document.getElementById('lp-form-card').innerHTML;
+
+  function submitLandingForm(e) {
+    e.preventDefault();
+    var card = document.getElementById('lp-form-card');
+    card.innerHTML =
+      '<div class="lp-success-icon">&#10003;</div>' +
+      '<div class="lp-success-title">Terima kasih!</div>' +
+      '<div class="lp-success-desc">Data Anda sudah kami terima. Tim kami akan segera menghubungi Anda.</div>' +
+      '<button class="lp-reset-btn" onclick="resetLandingForm()">&#8592; Kirim lagi</button>';
+    return false;
+  }
+
+  function resetLandingForm() {
+    document.getElementById('lp-form-card').innerHTML = LP_FORM_CARD_HTML;
+  }
+</script>
+</body>
+</html>`;
+}
+
+export function renderWireframeTemplate(fields: GeneratedFields): string {
+  return fields.category === "landing_page" ? landingPageTemplate(fields) : chatAppTemplate(fields);
 }

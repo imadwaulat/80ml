@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChatAppFields } from "@/lib/sumopod";
-import { chatAppTemplate } from "@/lib/templateEngine";
+import type { GeneratedFields, TokenUsage } from "@/lib/sumopod";
+import { renderWireframeTemplate } from "@/lib/templateEngine";
 import WireframeEditor from "@/components/WireframeEditor";
+import LandingPageEditor from "@/components/LandingPageEditor";
 
 const TERM = {
   bg: "#0a0a0a",
@@ -30,9 +31,10 @@ export default function HomePage() {
   const [submittedPrompt, setSubmittedPrompt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<ChatAppFields | null>(null);
-  const [debouncedFields, setDebouncedFields] = useState<ChatAppFields | null>(null);
+  const [fields, setFields] = useState<GeneratedFields | null>(null);
+  const [debouncedFields, setDebouncedFields] = useState<GeneratedFields | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [usage, setUsage] = useState<TokenUsage | null>(null);
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export default function HomePage() {
     return () => clearTimeout(id);
   }, [fields]);
 
-  const html = useMemo(() => (debouncedFields ? chatAppTemplate(debouncedFields) : null), [debouncedFields]);
+  const html = useMemo(() => (debouncedFields ? renderWireframeTemplate(debouncedFields) : null), [debouncedFields]);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -64,6 +66,7 @@ export default function HomePage() {
     setError(null);
     setFields(null);
     setDebouncedFields(null);
+    setUsage(null);
 
     try {
       const res = await fetch("/api/generate", {
@@ -80,6 +83,7 @@ export default function HomePage() {
 
       setFields(data.fields);
       setDebouncedFields(data.fields);
+      setUsage(data.usage ?? null);
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
@@ -127,7 +131,7 @@ export default function HomePage() {
                   Welcome, Imad!
                 </div>
                 <div style={{ color: TERM.dim, fontSize: 12, lineHeight: 1.7 }}>
-                  Mode: Chat App Simulator
+                  Mode: Chat App / Landing Page
                   <br />
                   Model: claude-haiku-4-5 · Sumopod
                 </div>
@@ -137,11 +141,9 @@ export default function HomePage() {
                   Tips for getting started
                 </div>
                 <div style={{ color: TERM.dim, fontSize: 12, lineHeight: 1.7 }}>
-                  Sebutkan nama bisnis biar muncul di header chat.
+                  Sebutkan nama bisnis biar muncul di header.
                   <br />
-                  Sebutkan 3-10 menu layanan yang mau ditampilkan.
-                  <br />
-                  MVP baru dukung kategori Chat App.
+                  Deskripsikan alur chat (menu) atau halaman promosi (hero, fitur, form) — kategori dideteksi otomatis.
                 </div>
               </div>
             </div>
@@ -197,12 +199,16 @@ export default function HomePage() {
                   </div>
                   <div style={{ fontSize: 11.5, color: TERM.faint, fontStyle: "italic" }}>
                     * Rendered in {elapsedSec}s
+                    {usage && ` · ${usage.total_tokens} tokens (${usage.prompt_tokens} in / ${usage.completion_tokens} out)`}
                   </div>
                 </div>
               )}
 
-              {!loading && !error && fields && (
+              {!loading && !error && fields && fields.category === "chat_app" && (
                 <WireframeEditor fields={fields} onChange={setFields} />
+              )}
+              {!loading && !error && fields && fields.category === "landing_page" && (
+                <LandingPageEditor fields={fields} onChange={setFields} />
               )}
             </>
           )}
@@ -272,7 +278,15 @@ export default function HomePage() {
           }}
         >
           {html ? (
-            <iframe title="preview" srcDoc={html} style={{ width: 460, height: 900, border: "none", background: "transparent" }} />
+            debouncedFields?.category === "landing_page" ? (
+              <iframe
+                title="preview"
+                srcDoc={html}
+                style={{ width: "min(960px, 92%)", height: "min(700px, 88%)", border: "none", background: "transparent" }}
+              />
+            ) : (
+              <iframe title="preview" srcDoc={html} style={{ width: 460, height: 900, border: "none", background: "transparent" }} />
+            )
           ) : (
             <div
               style={{
@@ -291,7 +305,7 @@ export default function HomePage() {
             >
               <PhonePlaceholderIcon />
               <p style={{ fontSize: 13, textAlign: "center", maxWidth: 200, lineHeight: 1.5, fontFamily: "var(--font-body), sans-serif" }}>
-                Preview simulator WhatsApp akan muncul di sini setelah generate.
+                Preview wireframe (chat app atau landing page) akan muncul di sini setelah generate.
               </p>
             </div>
           )}

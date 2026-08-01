@@ -130,8 +130,8 @@ Cross-functional — satu tool, beberapa mode pemakaian:
 ## 13. Roadmap
 
 - **Fase 0 (MVP)** — generate HTML multi-screen dari prompt, 1 kategori (Chat app simulator), preview in-browser, guard scope-detection + rate limit. *(scope PRD ini)*
-- **Fase 1** — fitur download HTML langsung.
-- **Fase 2** — tambah kategori template baru: Website/app flow generik dulu, lalu mobile app iOS/Android look, dashboard, e-commerce, dll.
+- **Fase 1** — ✅ fitur download HTML langsung. Selesai 2026-07-10.
+- **Fase 2** — tambah kategori template baru: Website/app flow generik dulu (✅ **landing page** selesai 2026-08-01, lihat log di bawah), lalu mobile app iOS/Android look, dashboard, e-commerce, dll.
 - **Fase 3** — full SaaS: auth, project storage, billing, kolaborasi tim.
 
 ## 14. Log Perkembangan
@@ -155,6 +155,46 @@ Cross-functional — satu tool, beberapa mode pemakaian:
 - Repo lokal di-`git init`, commit awal, push ke `https://github.com/imadwaulat/80ml` (branch `main`). `.env` tetap ke-ignore, credential tidak ikut ke-commit.
 - Deploy production ke Vercel: **https://80ml.vercel.app/**. Env var (`SUMOPOD_API_KEY`, `SUMOPOD_BASE_URL`, `SUMOPOD_MODEL`) di-set manual lewat dashboard Vercel karena `.env` tidak ikut repo.
 - Guard rate limit (F8) pakai cookie sisi client, jadi kompatibel dengan environment serverless Vercel tanpa perlu ubah arsitektur.
+
+### 2026-07-10 — Fase 1 selesai: download HTML
+- Tombol download ditambah di panel preview wireframe (`app/page.tsx`) — export hasil generate jadi file `.html` standalone yang bisa dibuka langsung tanpa server.
+- Fase 1 di roadmap (section 13) resmi ditutup.
+
+### 2026-07-13 — Inline editor untuk wireframe
+- **Perubahan arsitektur data flow**: `/api/generate` sekarang balikin `ChatAppFields` mentah (bukan HTML pre-rendered) — rendering pindah ke client via `chatAppTemplate`, dipanggil ulang tiap field berubah (debounce ~300ms) biar preview live-update tanpa re-prompt ke AI.
+- `components/WireframeEditor.tsx` ditambah: UI buat add/remove/edit menu item, tombol, dan wording langsung dari field terstruktur — pola "mutasi `ChatAppFields`, bukan DOM/HTML" ditetapkan di sini sebagai konvensi buat fitur editing berikutnya.
+- `CLAUDE.md` ditambah ke repo — dokumentasi arsitektur buat sesi Claude Code berikutnya, supaya nggak perlu re-derive dari nol tiap sesi.
+
+### 2026-07-15 — Redesign flow overlay & menu overflow
+- **Flow overlay**: dari pagination satu-field-per-step jadi single-screen (semua field tampil sekaligus + satu tombol "Kirim"), submit-nya nongol sebagai chat bubble (Konfirmasi/Kembali) — niru perilaku WhatsApp Flow asli, bukan summary/success screen di dalam overlay.
+- Minimum `flow_fields` dinaikkan jadi 2 (dari sebelumnya bisa 1), biar flow selalu kerasa seperti form multi-step, bukan satu input doang.
+- **Menu overflow**: kalau menu item >3, cuma 2 tombol non-`list` pertama yang tampil langsung; sisanya (termasuk item `list` bikinan AI, di posisi manapun) dilipat ke satu bottom-sheet "See All Options" — supaya nggak pernah ada dua tombol gaya "See All Options" muncul bareng. Batas total menu item dinaikkan dari 6 ke 10 buat cocok sama aturan overflow ini.
+- Ketemu bug halus: quote `\'` di dalam template literal `<script>` di `templateEngine.ts` kena escape duluan sama TypeScript sebelum sampai ke browser (jadi `''`, bukan `\'`) — fix-nya pakai `this` di onclick handler, bukan hand-escape string. Dicatat di `CLAUDE.md` biar nggak keulang.
+- `CLAUDE.md` diupdate buat dokumentasikan arsitektur flow overlay baru dan aturan overflow menu.
+
+### 2026-08-01 — Token usage per generate mulai diukur
+- `lib/sumopod.ts`: `classifyAndExtract` sekarang balikin `{ fields, usage }` (bukan `ChatAppFields` langsung) — `usage` diambil dari field `usage` response Sumopod (`prompt_tokens`/`completion_tokens`/`total_tokens`), tipe baru `TokenUsage`.
+- `app/api/generate/route.ts`: log `[80ml][usage]` ke console tiap call (server-side, keliatan di Vercel dashboard > Logs), termasuk buat request `out_of_scope` (tetap makan token walau ditolak). `usage` juga ikut dibalikin di response JSON.
+- `app/page.tsx`: token count ditampilin kecil di log panel, di baris "Rendered in Xs" (mis. "1572 tokens (1355 in / 217 out)").
+- Hasil tes cepat: in-scope call ~1355 prompt tokens (dekat sama estimasi ~2000 di section 12) + ~217 completion tokens. Out-of-scope call ~1342 prompt tokens (baseline besar ini konsisten buat kedua kasus, kemungkinan besar dari system-context bawaan Sumopod).
+- **Belum dikerjakan**: harga per token dari Sumopod buat model `claude-haiku-4-5` belum ada, jadi biaya Rp/generate belum bisa dihitung — baru token count. Begitu ada angka harga, tinggal dikalikan dari data yang udah kelog ini.
+
+### 2026-08-01 — Fase 2 dimulai: kategori "Landing Page"
+- **Kategori template kedua resmi masuk**: selain Chat App Simulator, 80ml sekarang dukung **Landing Page** — browser-frame mockup (hero, grid fitur, form kontak/signup). Tidak ada selector kategori baru di UI — LLM auto-detect `category` (`"chat_app"` | `"landing_page"`) dari prompt bebas yang sama, konsisten sama filosofi single-input MVP.
+- **Data model** (`lib/sumopod.ts`): `ChatAppFields` dan `LandingPageFields` sekarang jadi union `GeneratedFields` lewat discriminant `category`. `classifyAndExtract` balikin `{ fields: GeneratedFields, usage }`. Prompt LLM di-restrukturisasi jadi dua skema conditional (masih di role `user`, `tools: []`, `tool_choice: "none"` — quirk Sumopod nggak berubah).
+- **Template engine** (`lib/templateEngine.ts`): fungsi baru `landingPageTemplate` (independen total dari `chatAppTemplate`, CSS/JS sendiri) + dispatcher `renderWireframeTemplate(fields)` yang jadi satu-satunya entry point dipanggil dari client.
+- **UI**: `components/LandingPageEditor.tsx` (baru, sibling `WireframeEditor.tsx`) buat edit field landing page. Style constants (`TERM`, `inputStyle`, `smallBtnStyle`, `Field`) yang tadinya duplikat lokal di `WireframeEditor.tsx` di-extract ke `components/editorStyles.tsx` biar dipakai bareng dua editor. `app/page.tsx` render editor & ukuran iframe preview secara conditional berdasar `fields.category`.
+- Baseline `prompt_tokens` naik dari ~1350-2000 ke ~2100 (instruksi lebih panjang buat dua skema) — dicatat di sini biar konsisten sama pemantauan biaya yang dimulai sesi sebelumnya.
+- Diverifikasi: build (`npm run build`) sukses, test manual chat_app (regresi aman, field sama seperti sebelum perubahan), landing_page (field masuk akal dari prompt fintech contoh), dan out_of_scope (masih ditolak benar) lewat `curl` ke `/api/generate`. HTML landing page divalidasi terpisah (JS syntax check, tag balance, dibuka manual di browser) karena headless-browser tooling (chromium-cli/Playwright) belum ter-install di environment kerja.
+- **Belum dikerjakan**: kategori Fase 2 berikutnya (mobile app iOS/Android look, dashboard, e-commerce) belum digarap.
+
+### 2026-08-01 — Test suite pertama (Vitest)
+- Install `vitest` sebagai dev dependency, tambah script `npm test` (`vitest run`).
+- `lib/templateEngine.test.ts`: test langsung terhadap `chatAppTemplate`/`landingPageTemplate`/`renderWireframeTemplate` — pure function, jadi ditest tanpa mock (escaping XSS di business_name/headline, fallback ke `DEFAULT_MENU_ITEMS`, aturan overflow ">3 item" cuma munculin 1 "See All Options", item `list` AI ikut kefold ke overflow, flow field render sekaligus di 1 layar, dispatcher milih phone-frame vs browser-frame yang benar).
+- `lib/sumopod.test.ts`: test `classifyAndExtract` dengan `global.fetch` di-stub (`vi.stubGlobal`) — fokus ke logic normalisasi yang punya nilai regresi (fallback type menu item yang sub-field-nya kurang, cap 10 menu item, fallback landing page features/form_fields ke default kalau di bawah minimum, retry sekali kalau response kosong, `SumopodError` setelah retry habis, passthrough `in_scope:false` dan `usage`).
+- 17 test, semua lolos. `npm run build` tetap bersih setelah nambah file test.
+- Coverage sengaja sempit: `app/page.tsx`, komponen editor, dan `app/api/generate/route.ts` belum ditest (glue code tipis, masih dicek manual).
+- Ketemu 3 kerentanan `high` dari `npm audit` (pre-existing, dari `next`/`postcss`/`sharp` — bukan dari `vitest`) pas install. Belum di-fix, dicatat di sini biar kelacak.
 
 ---
 
